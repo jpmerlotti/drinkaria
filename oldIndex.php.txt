@@ -1,0 +1,398 @@
+<?php
+/**
+ * Drinkaria - Gestão de Convidados & Cardápio
+ * Arquivo Único (KISS Architecture)
+ * PHP 8+ | SQLite | Tailwind CSS | Alpine.js
+ */
+
+// --- Database Setup ---
+$db_path = __DIR__ . '/database.sqlite';
+try {
+    $pdo = new PDO("sqlite:$db_path");
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
+    // Bootstrap Table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS convidados (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        drinks_json TEXT NOT NULL,
+        sugestoes_petiscos TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )");
+} catch (PDOException $e) {
+    die("Erro na base de dados: " . $e->getMessage());
+}
+
+// --- Configuration ---
+$cardapio = [
+    'Cafuné' => [
+        'ingredientes' => 'Cachaça, Cynar, Limão, Xarope de Gengibre, Hortelã e Guaraná Zero',
+        'perfil' => 'Complexo, Terroso e Nostálgico',
+        'cor' => 'bg-amber-50 text-amber-700 border-amber-200'
+    ],
+    'Mojito' => [
+        'ingredientes' => 'Rum Branco, Limão, Açúcar, Hortelã e Água com Gás',
+        'perfil' => 'Refrescante e Herbáceo',
+        'cor' => 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    ],
+    'Daiquiri' => [
+        'ingredientes' => 'Rum Branco, Limão e Açúcar',
+        'perfil' => 'Cítrico, Seco e Direto',
+        'cor' => 'bg-yellow-50 text-yellow-700 border-yellow-200'
+    ],
+    'Macunaíma' => [
+        'ingredientes' => 'Cachaça, Limão, Açúcar e Cynar',
+        'perfil' => 'Robusto, Cítrico e Amargo',
+        'cor' => 'bg-orange-50 text-orange-700 border-orange-200'
+    ],
+    'Caribbean Mule' => [
+        'ingredientes' => 'Rum Branco, Limão, Xarope de Gengibre e Água com Gás',
+        'perfil' => 'Refrescante, Picante e Efervescente',
+        'cor' => 'bg-cyan-50 text-cyan-700 border-cyan-200'
+    ],
+    'Rumirinha de Manga' => [
+        'ingredientes' => 'Rum Branco, Manga fresca, Limão e Açúcar',
+        'perfil' => 'Tropical, Frutado e Doce',
+        'cor' => 'bg-orange-100 text-orange-800 border-orange-200'
+    ],
+    'Cuba Libre' => [
+        'ingredientes' => 'Rum Branco, Sumo de Limão e Refrigerante de Cola',
+        'perfil' => 'Descontraído, Doce e Gaseificado',
+        'cor' => 'bg-red-50 text-red-700 border-red-200'
+    ],
+    'Soda Italiana' => [
+        'ingredientes' => 'Xarope de Gengibre, Limão, Hortelã e Água com Gás',
+        'perfil' => 'Sem Álcool, Refrescante e Picante',
+        'cor' => 'bg-blue-50 text-blue-700 border-blue-200'
+    ],
+    'Guaraná Fresh' => [
+        'ingredientes' => 'Refrigerante de Guaraná, Limão, Hortelã e Água com Gás',
+        'perfil' => 'Sem Álcool, Refrescante e Picante',
+        'cor' => 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    ]
+];
+$custo_total_evento = 350.00;
+
+// --- Controller logic ---
+$message = "";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nome'])) {
+    $nome = trim(strip_tags($_POST['nome']));
+    $drinks = $_POST['drinks'] ?? [];
+    $petiscos = trim(strip_tags($_POST['petiscos'] ?? ''));
+
+    if (!empty($nome)) {
+        $stmt = $pdo->prepare("INSERT INTO convidados (nome, drinks_json, sugestoes_petiscos) VALUES (?, ?, ?)");
+        $stmt->execute([$nome, json_encode($drinks), $petiscos]);
+        header("Location: index.php?success=true");
+        exit;
+    } else {
+        $message = "Por favor, preencha o seu nome.";
+    }
+}
+
+// Fetch Records
+$convidados = $pdo->query("SELECT * FROM convidados ORDER BY created_at DESC")->fetchAll();
+$total_convidados = count($convidados);
+$rateio = $total_convidados > 0 ? $custo_total_evento / $total_convidados : 0;
+
+// Ranking Logic
+$ranking = [];
+foreach ($cardapio as $key => $val) $ranking[$key] = 0;
+foreach ($convidados as $conv) {
+    $dks = json_decode($conv['drinks_json'], true) ?? [];
+    foreach ($dks as $d) {
+        if (isset($ranking[$d])) $ranking[$d]++;
+    }
+}
+arsort($ranking);
+
+?>
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drinkaria</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="icon" type="image/png" href="drink-cocktail-svgrepo-com.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #FCF9F1; /* Creme Premium */
+            color: #2D2A26; /* Escuro confortável */
+        }
+        h1, h2, h3 { font-family: 'Outfit', sans-serif; }
+        .glass { 
+            background: rgba(255, 255, 255, 0.7); 
+            backdrop-filter: blur(10px); 
+            border: 1px solid rgba(245, 158, 11, 0.1); 
+            box-shadow: 0 10px 30px -10px rgba(120, 53, 15, 0.05);
+        }
+        .drink-card { 
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
+        }
+        .drink-card:hover { 
+            transform: translateY(-4px); 
+            box-shadow: 0 12px 20px -8px rgba(245, 158, 11, 0.15);
+            border-color: #FDE68A;
+        }
+        [x-cloak] { display: none !important; }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            50: '#FFFBEB',
+                            100: '#FEF3C7',
+                            200: '#FDE68A',
+                            300: '#FCD34D',
+                            400: '#FBBF24', // Pastel Orange/Yellow principal
+                            500: '#F59E0B',
+                        },
+                        creme: '#FCF9F1',
+                        confort: '#2D2A26'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen selection:bg-primary-200 selection:text-primary-900">
+
+    <div class="max-w-5xl mx-auto px-6 py-16">
+        <!-- Header -->
+        <header class="text-center mb-20">
+            <div class="flex justify-center mb-6">
+                <img src="drink-cocktail-svgrepo-com.svg" alt="Logo Drinkaria" class="w-20 h-20 drop-shadow-xl hover:scale-110 transition-transform duration-500">
+            </div>
+            <div class="inline-block px-4 py-1.5 rounded-full bg-primary-100 text-primary-600 text-xs font-bold uppercase tracking-widest mb-6">
+                🍹 Evento Privado
+            </div>
+            <h1 class="text-7xl font-extrabold tracking-tight text-confort mb-4">
+                Drinkaria
+            </h1>
+            <p class="text-stone-500 text-xl font-light mb-8">Um cardápio curado para uma noite inesquecível.</p>
+
+            <!-- Event Details -->
+            <div class="flex flex-wrap justify-center gap-4 text-sm font-medium">
+                <div class="flex items-center px-4 py-2 bg-white rounded-xl border border-stone-100 shadow-sm">
+                    <span class="text-primary-500 mr-2">📅</span>
+                    <span class="text-stone-600">01/05/2026</span>
+                </div>
+                <div class="flex items-center px-4 py-2 bg-white rounded-xl border border-stone-100 shadow-sm">
+                    <span class="text-primary-500 mr-2">⏰</span>
+                    <span class="text-stone-600">A partir das 20:00h</span>
+                </div>
+                <div class="flex items-center px-4 py-2 bg-white rounded-xl border border-stone-100 shadow-sm">
+                    <span class="text-primary-500 mr-2">📍</span>
+                    <span class="text-stone-400 italic">Local à definir</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-10">
+            
+            <!-- Left Column: Registration -->
+            <div class="lg:col-span-2 space-y-10">
+                
+                <?php if (isset($_GET['success'])): ?>
+                <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)" 
+                     class="p-5 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-between shadow-sm">
+                    <span class="flex items-center">
+                        <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Presença confirmada! Nos vemos em breve.
+                    </span>
+                    <button @click="show = false" class="hover:opacity-50 transition-opacity">&times;</button>
+                </div>
+                <?php endif; ?>
+
+                <section class="glass p-10 rounded-[2.5rem]">
+                    <h2 class="text-3xl font-bold mb-8 flex items-center text-confort">
+                        <span class="mr-4 p-3 bg-primary-100 rounded-2xl text-2xl">✍️</span> 
+                        Participe da Festa
+                    </h2>
+                    
+                    <form action="index.php" method="POST" class="space-y-10">
+                        <div class="group">
+                            <label class="block text-sm font-semibold text-stone-600 mb-3 ml-1 group-focus-within:text-primary-500 transition-colors">Qual o seu nome?</label>
+                            <input type="text" name="nome" required 
+                                   class="w-full bg-white/50 border border-stone-200 rounded-2xl px-6 py-4 focus:ring-4 focus:ring-primary-100 focus:border-primary-300 outline-none transition-all placeholder:text-stone-400 text-lg"
+                                   placeholder="Ex: João Silva">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-semibold text-stone-600 mb-5 ml-1">O que você vai beber hoje?</label>
+                            <div class="flex flex-col gap-3">
+                                <?php foreach ($cardapio as $nome => $info): ?>
+                                <label class="drink-card cursor-pointer group flex items-center p-5 rounded-2xl bg-white border border-stone-100 hover:border-primary-300">
+                                    <div class="mr-6 flex-shrink-0">
+                                        <input type="checkbox" name="drinks[]" value="<?= $nome ?>" 
+                                               class="w-6 h-6 rounded-lg border-stone-300 text-primary-400 focus:ring-primary-200 transition-all cursor-pointer">
+                                    </div>
+                                    <div class="flex-1 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                                        <div class="flex flex-col">
+                                            <span class="font-bold text-confort text-lg group-hover:text-primary-500 transition-colors tracking-tight"><?= $nome ?></span>
+                                            <p class="text-[11px] text-stone-400 leading-relaxed font-medium italic">
+                                                <?= $info['ingredientes'] ?>
+                                            </p>
+                                        </div>
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border w-fit h-fit <?= $info['cor'] ?>">
+                                            <?= $info['perfil'] ?>
+                                        </span>
+                                    </div>
+                                </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <div class="group">
+                            <label class="block text-sm font-semibold text-stone-600 mb-3 ml-1 group-focus-within:text-primary-500 transition-colors">E que tal um petisqueiro?</label>
+                            <textarea name="petiscos" rows="3" 
+                                      class="w-full bg-white/50 border border-stone-200 rounded-2xl px-6 py-4 focus:ring-4 focus:ring-primary-100 focus:border-primary-300 outline-none transition-all placeholder:text-stone-400"
+                                      placeholder="Além da batata-frita... o que combina com seu drink?"></textarea>
+                        </div>
+
+                        <button type="submit" class="w-full bg-primary-400 hover:bg-primary-500 text-white font-extrabold py-5 px-8 rounded-2xl transition-all shadow-lg shadow-primary-200 active:scale-[0.98] text-lg">
+                            Confirmar Escolhas
+                        </button>
+                    </form>
+                </section>
+
+                <!-- Guest List Table -->
+                <section class="glass rounded-[2.5rem] overflow-hidden">
+                    <div class="p-10 border-b border-stone-100">
+                        <h2 class="text-2xl font-bold flex items-center text-confort">
+                            <span class="mr-4 text-primary-400">🥂</span> Lista de Presença
+                        </h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-stone-50/50 text-stone-400 text-[10px] uppercase font-bold tracking-widest">
+                                    <th class="px-10 py-5">Convidado</th>
+                                    <th class="px-10 py-5">Drinks Selecionados</th>
+                                    <th class="px-10 py-5">Sugestão</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-stone-50">
+                                <?php if (empty($convidados)): ?>
+                                <tr>
+                                    <td colspan="3" class="px-10 py-16 text-center text-stone-400 italic">Aguardando os primeiros convidados...</td>
+                                </tr>
+                                <?php else: ?>
+                                    <?php foreach ($convidados as $c): ?>
+                                    <tr class="hover:bg-primary-50/30 transition-colors group">
+                                        <td class="px-10 py-6 font-bold text-confort group-hover:text-primary-600 transition-colors"><?= htmlspecialchars($c['nome']) ?></td>
+                                        <td class="px-10 py-6">
+                                            <div class="flex flex-wrap gap-2">
+                                                <?php 
+                                                $c_drinks = json_decode($c['drinks_json'], true) ?? [];
+                                                foreach ($c_drinks as $d): 
+                                                    $badge_style = $cardapio[$d]['cor'] ?? 'bg-stone-100 text-stone-600 border-stone-200';
+                                                ?>
+                                                    <span class="px-3 py-1 rounded-lg text-[9px] font-extrabold uppercase border <?= $badge_style ?>">
+                                                        <?= $d ?>
+                                                    </span>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </td>
+                                        <td class="px-10 py-6 text-sm text-stone-500 italic max-w-xs truncate" title="<?= htmlspecialchars($c['sugestoes_petiscos']) ?>">
+                                            <?= htmlspecialchars($c['sugestoes_petiscos']) ?: '-' ?>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Right Column: Dashboard & Ranking -->
+            <div class="space-y-10">
+                
+                <!-- Financial Dashboard -->
+                <section class="glass p-10 rounded-[2.5rem] bg-gradient-to-br from-white to-primary-50/30 border-primary-100">
+                    <h3 class="text-xl font-bold text-confort mb-8 flex items-center">
+                        <span class="mr-3 p-2 bg-white rounded-xl shadow-sm text-lg">💸</span> Rateio do Evento
+                    </h3>
+                    <div class="space-y-5">
+                        <div class="flex justify-between items-center p-5 bg-white/80 rounded-2xl border border-stone-100">
+                            <span class="text-stone-500 font-medium">Convidados</span>
+                            <span class="text-2xl font-black text-confort"><?= $total_convidados ?></span>
+                        </div>
+                        <div class="flex justify-between items-center p-5 bg-white/80 rounded-2xl border border-stone-100">
+                            <span class="text-stone-500 font-medium">Investimento</span>
+                            <span class="text-xl font-bold text-stone-700">R$ <?= number_format($custo_total_evento, 2, ',', '.') ?></span>
+                        </div>
+                        <div class="pt-4">
+                            <div class="p-6 bg-primary-400 rounded-[2rem] text-center shadow-lg shadow-primary-200">
+                                <span class="block text-[10px] text-white/80 uppercase font-black tracking-widest mb-2">Por Pessoa</span>
+                                <span class="text-4xl font-black text-white">R$ <?= number_format($rateio, 2, ',', '.') ?></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Drink Ranking -->
+                <section class="glass p-10 rounded-[2.5rem]">
+                    <h3 class="text-xl font-bold text-confort mb-8 flex items-center">
+                        <span class="mr-3 p-2 bg-white rounded-xl shadow-sm text-lg">👑</span> Mais Pedidos
+                    </h3>
+                    <div class="space-y-6">
+                        <?php 
+                        $max_votes = !empty($ranking) ? max($ranking) : 0;
+                        foreach ($ranking as $drink => $votes): 
+                            $percentage = $max_votes > 0 ? ($votes / $max_votes) * 100 : 0;
+                        ?>
+                        <div class="group">
+                            <div class="flex justify-between items-end mb-2">
+                                <span class="font-bold text-confort text-sm"><?= $drink ?></span>
+                                <span class="text-primary-600 font-black text-[10px] bg-primary-50 px-2 py-1 rounded-md"><?= $votes ?></span>
+                            </div>
+                            <div class="w-full bg-stone-100 rounded-full h-2.5 p-0.5">
+                                <div class="bg-primary-400 h-full rounded-full transition-all duration-1000 shadow-[0_0_8px_rgba(251,191,36,0.3)]" 
+                                     style="width: <?= $percentage ?>%"></div>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+
+                <!-- Snack Suggestions -->
+                <section class="glass p-10 rounded-[2.5rem]">
+                    <h3 class="text-xl font-bold text-confort mb-8 flex items-center">
+                        <span class="mr-3 p-2 bg-white rounded-xl shadow-sm text-lg">🍿</span> Sugestões da Galera
+                    </h3>
+                    <div class="space-y-4">
+                        <?php 
+                        $sugestoes_validas = array_filter(array_column($convidados, 'sugestoes_petiscos'));
+                        if (empty($sugestoes_validas)): 
+                        ?>
+                            <p class="text-sm text-stone-400 italic text-center py-4">Nenhuma ideia por enquanto...</p>
+                        <?php else: ?>
+                            <?php foreach (array_slice($sugestoes_validas, 0, 8) as $s): ?>
+                                <div class="p-5 bg-stone-50/50 rounded-2xl border border-stone-100 text-sm text-stone-600 leading-relaxed relative overflow-hidden group">
+                                    <div class="absolute left-0 top-0 w-1 h-full bg-primary-200"></div>
+                                    <span class="relative z-10 font-medium">"<?= htmlspecialchars($s) ?>"</span>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </div>
+
+    <footer class="py-16 text-center text-stone-400 text-[10px] font-bold uppercase tracking-widest border-t border-stone-100 mt-20">
+        <p>&copy; <?= date('Y') ?> Drinkaria &bull; Viva com moderação</p>
+    </footer>
+
+</body>
+</html>

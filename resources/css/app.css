@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+@variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --color-primary: #F59E0B;
+}
+
+:root {
+    --bg: #FCF9F1;
+    --text: #2D2A26;
+    --card-bg: rgba(255, 255, 255, 0.7);
+    --border: rgba(245, 158, 11, 0.1);
+    --primary: #F59E0B;
+    --primary-light: #FEF3C7;
+}
+
+.dark {
+    --bg: #0C0A09;
+    --text: #F5F5F4;
+    --card-bg: rgba(28, 25, 23, 0.7);
+    --border: rgba(255, 255, 255, 0.05);
+    --primary: #F59E0B;
+    --primary-light: #292524;
+}
+
+.glass {
+    background: var(--card-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dark .glass {
+    box-shadow: 0 10px 40px -15px rgba(245, 158, 11, 0.03);
+}
+
+.metallic {
+    position: relative;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+}
+
+.dark .metallic::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    background: linear-gradient(135deg, #F59E0B 0%, #78350F 50%, #F59E0B 100%);
+    border-radius: inherit;
+    opacity: 0.3;
+}
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+@keyframes subtle-zoom {
+    0%, 100% { transform: scale(1.02); }
+    50% { transform: scale(1.07); }
+}
+
+.animate-subtle-zoom {
+    animation: subtle-zoom 25s infinite ease-in-out;
+}
+
